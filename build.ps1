@@ -13,7 +13,7 @@ param(
     [ValidateSet('Debug', 'Release')]
     [string]$Configuration = 'Release',
 
-    [string]$RevitVersion = '2026',
+    [string]$RevitVersion = '',
 
     [string]$RevitApiDir = ''
 )
@@ -31,9 +31,12 @@ $buildArgs = @(
     'build', $solution,
     '-c', $Configuration,
     '-p:Platform=x64',
-    "-p:RevitVersion=$RevitVersion",
     '--nologo'
 )
+
+if ($RevitVersion) {
+    $buildArgs += "-p:RevitVersion=$RevitVersion"
+}
 
 if ($RevitApiDir) {
     $buildArgs += "-p:RevitApiDir=$RevitApiDir"

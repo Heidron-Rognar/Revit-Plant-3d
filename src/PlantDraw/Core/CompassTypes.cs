@@ -45,7 +45,16 @@ namespace PlantDraw.Core
     public enum SegmentKind
     {
         ModelLine = 0,
-        Pipe = 1
+        Pipe = 1,
+        Duct = 2
+    }
+
+    /// <summary>Cross-section profile shape for duct types.</summary>
+    public enum DuctProfileKind
+    {
+        Round = 0,
+        Rectangular = 1,
+        Oval = 2
     }
 
     /// <summary>Work plane strategy used to host the created geometry.</summary>

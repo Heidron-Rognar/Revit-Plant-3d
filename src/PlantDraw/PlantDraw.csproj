@@ -1,5 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <Import Project="PlantDraw.user.props" Condition="Exists('PlantDraw.user.props')" />
+
   <PropertyGroup>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
@@ -21,20 +23,21 @@
 
     <!--
       Revit install folder that holds RevitAPI.dll / RevitAPIUI.dll.
+      Auto-detects Revit 2026 first, then falls back to Revit 2025 when RevitVersion is not forced.
       Override on the command line if your Revit lives somewhere else:
         dotnet build -c Release -p:RevitApiDir="D:\Apps\Revit 2026\"
-      Revit 2025 and Revit 2026 both run on .NET 8, so this project targets them.
-      For Revit 2024 and older you must switch TargetFramework to net48.
     -->
+    <RevitVersion Condition="'$(RevitVersion)' == '' and Exists('C:\Program Files\Autodesk\Revit 2026\RevitAPI.dll')">2026</RevitVersion>
+    <RevitVersion Condition="'$(RevitVersion)' == '' and Exists('C:\Program Files\Autodesk\Revit 2025\RevitAPI.dll')">2025</RevitVersion>
     <RevitVersion Condition="'$(RevitVersion)' == ''">2026</RevitVersion>
     <RevitApiDir Condition="'$(RevitApiDir)' == ''">C:\Program Files\Autodesk\Revit $(RevitVersion)\</RevitApiDir>
   </PropertyGroup>
 
   <PropertyGroup>
-    <Version>1.0.0</Version>
+    <Version>2.0.0</Version>
     <Company>Plant Draw</Company>
     <Product>Plant Draw for Revit</Product>
-    <Description>Plant 3D style 3D direction pad / ortho routing for Autodesk Revit.</Description>
+    <Description>Plant 3D style 3D pipe &amp; duct direction pad / ortho routing for Autodesk Revit 2025 / 2026.</Description>
     <Copyright>Copyright (c) 2026</Copyright>
   </PropertyGroup>
 
@@ -54,7 +57,7 @@
   <!-- Friendly error if the Revit API is not where we expect it. -->
   <Target Name="CheckRevitApi" BeforeTargets="ResolveAssemblyReferences">
     <Error Condition="!Exists('$(RevitApiDir)RevitAPI.dll')"
-           Text="RevitAPI.dll was not found in '$(RevitApiDir)'. Install Revit $(RevitVersion) or build with -p:RevitApiDir=&quot;&lt;path to the Revit program folder&gt;\&quot;." />
+           Text="RevitAPI.dll was not found in '$(RevitApiDir)'. Install Revit 2025/2026 or build with -p:RevitApiDir=&quot;&lt;path to the Revit program folder&gt;\&quot;." />
   </Target>
 
 </Project>

@@ -1,173 +1,82 @@
-# Using the direction pad
+# Using the 3D Pipe & Duct Direction Pad
 
 ## Before you draw
 
-* Use an **orthographic 3D view**. Perspective 3D views cannot host model geometry; the pad says
-  so in its status bar. (`View Properties → Camera → Projection = Orthographic`.)
-* The pad is modeless — leave it open, orbit the model, pick points, keep drawing.
+* Use an **orthographic 3D view** (`View Properties → Projection Mode = Orthographic`, or Revit's *Default 3D View*). Perspective views cannot host model geometry.
+* For **Pipes** and **Ducts**, use a project/template that has MEP pipe/duct types, systems, and elbow/tee families loaded (for example Revit's *Systems / Mechanical / Plumbing* templates).
+* The pad is **modeless** — leave it open while you orbit, zoom, select equipment, and route.
 
-## The three-step loop
+## The Plant 3D routing loop
 
-1. **Where am I?** Pick a start point, take it from the selection, or let the pad default to the
-   nearest level at the model origin.
-2. **Which way?** Click a compass sector, click an axis arm, or type a bearing.
-3. **How far?** Type a distance and press **Enter**.
+1. **Where am I starting?**
+   * Click **Snap MEP connector** and click any existing Pipe, Duct, Fitting, Valve, Air Terminal, or Equipment port (click near an open end to continue, or click mid-run on a pipe/duct to branch off with a Tee/Takeoff!).
+   * Or click **Pick start point** to start anywhere in 3D space (if you click an open MEP connector, it still snaps automatically).
+   * Or select an element in Revit and click **Start from selection**.
+2. **What am I routing?**
+   * Pick **Pipe**, **Duct**, or **Model line**.
+   * When *Match system, type & size when snapping to existing MEP* is checked, snapping onto an existing pipe, duct, or equipment port automatically configures the mode, system, type, and dimensions for you.
+3. **Which way and how far?**
+   * Click a compass sector (`N`, `NE`, `E`, `SE`, `S`, `SW`, `W`, `NW`), `Up +Z` / `Down -Z`, or lock onto world `X` / `Y` / `Z`.
+   * Type the distance and press **Enter**.
 
-The end point becomes the new anchor when **Chain** is on, exactly like routing in Plant 3D.
+With **Chain** and **Auto-insert elbows, transitions & branch tees/taps** turned on, each new segment starts where the previous one ended and automatically places the appropriate Revit fitting.
 
 ---
 
-## The compass
+## Pipe routing
 
-```
-        N
-    NW      NE
-  W           E
-    SW      SE
-        S
-```
+When **Draw as: Pipe** is selected:
 
-* Click a sector to select that bearing. The arrow in the middle of the pad shows the actual
-  direction, including its vertical component.
-* **Up +Z / Down -Z** are pure vertical runs.
-* **180** flips the current bearing.
-* **Level** clears the vertical component.
-* Sector meaning depends on the **compass frame**:
+* **System** — lists every `PipingSystemType` in the active model (*Hydronic Supply*, *Domestic Cold Water*, *Sanitary*, etc.).
+* **Pipe type** — lists every `PipeType` in the model.
+* **Diameter** — populated with nominal diameters from the selected `PipeType`'s `RoutingPreferenceManager` (in your active display unit), or type any custom diameter (e.g. `80`, `100 mm`, `4"`).
 
-| Frame | "North" means |
+## Duct routing
+
+When **Draw as: Duct** is selected:
+
+* **System** — lists every `MechanicalSystemType` (*Supply Air*, *Return Air*, *Exhaust Air*, etc.).
+* **Duct type** — lists every `DuctType` tagged with its profile shape (`[Rect]`, `[Round]`, or `[Oval]`).
+* **Dimensions**:
+  * **Round ducts** show a **Diameter** box populated from `Manage → MEP Settings → Mechanical Settings → Duct Settings → Round`.
+  * **Rectangular & Oval ducts** show **Width × Height** boxes plus a one-click **Swap W/H** button.
+* **Vertical risers**: When turning straight up or down (`±Z`) from a rectangular/oval duct, Plant Draw automatically rotates the vertical duct around its centerline so its Width and Height axes align with the horizontal run before inserting the 90° elbow.
+
+Click **Refresh types** anytime if you load new Pipe/Duct families while the pad is open.
+
+---
+
+## Automatic fittings & connector snapping
+
+When **Auto-insert elbows, transitions & branch tees/taps** is enabled:
+
+| Situation | Fitting placed |
 | --- | --- |
-| Project north | +Y in model coordinates (Revit's project north by default) |
-| True north | Project north rotated by the base point angle (`Manage → Project Location`); use *Flip true north rotation* in Options if your template stores the angle the other way round |
-| Screen | Up on screen for the active 3D view — handy when the camera is not aligned to an axis |
+| Turn between chained segments (e.g. 90° or 45°) | `NewElbowFitting` |
+| Straight continuation with a size change | `NewTransitionFitting` (reducer / transition) |
+| Straight continuation at the same size | `NewUnionFitting` (or direct connector hookup on equipment nozzles) |
+| Snapped to the middle of an existing Pipe or Duct | `NewTeeFitting` (splits the trunk with `BreakCurve`) or `NewTakeoffFitting` according to the type's *Preferred Junction Type* |
 
-## Axis locks — X, Y, Z
+Each segment + fitting pair is wrapped in a `TransactionGroup` so a single **Ctrl+Z** (or **Undo last** in the pad) cleanly removes both the segment and its fitting, and restores the previous pipe/duct's trimmed endpoint back to the corner point so you can immediately route in another direction. If a project lacks a fitting family for a particular bend, the pipe/duct segment is still kept and the status bar explains why the fitting was skipped.
 
-The three coloured arms in the middle of the compass are the **world axes**:
+---
 
-* <span>X — red</span>, Y — green, Z — blue
-* click an arm to lock the direction onto that axis; click it again to unlock
-* or press `X`, `Y`, `Z`
-* or use the *Axis lock* radios under the compass
+## Compass, axis locks, ortho & exact angles
 
-A lock overrides the compass: the run becomes `±X`, `±Y` or `±Z`. The sign follows the compass
-bearing (pick `East`, then lock `Z` — you get nothing horizontal left, so the stored sign is
-used). Press **180** to flip a locked axis.
+* **Compass frame**:
+  * *Project north* — `+Y` is North, `+X` is East.
+  * *True north* — rotated by the project base point angle (`Manage → Project Location`).
+  * *Screen* — up on screen in the active 3D view is North.
+* **Axis lock (`X`, `Y`, `Z`)** — hard-locks the run to a world axis; press **180** to flip `+` / `-`.
+* **Ortho (`F8`)** — snaps bearings to 90° steps and elevations to `0°` / `±90°`.
+* **Bearing & Elevation** — enter exact survey bearing (`0–360°`, clockwise from North) and slope/elevation angle (`-90° … +90°`), then click **Set**.
 
-Axis locks are always world axes, even when the compass frame is set to true north or screen.
+## Accepted distance & size formats
 
-## Ortho
-
-`Ortho` (F8) rounds the bearing to the nearest 90° and the elevation to the nearest 0° / ±90°.
-It is off by default so that the diagonal sectors work immediately. Turning ortho on is the
-Plant 3D / AutoCAD "constrain to axes" behaviour; the status bar tells you when a bearing was
-snapped, for example `Ortho snapped 45 deg to 90 deg`.
-
-Typing an exact bearing or elevation switches ortho off automatically, so the angle you typed is
-the angle you get.
-
-## Exact angles
-
-* **Bearing** box — 0–360°, clockwise from frame north (survey style: 0 = N, 90 = E).
-* **Elevation** box — 0 = level, +90 = straight up, −90 = straight down, 30 = a 30° rise
-  along the chosen bearing.
-* **Set** applies, **Clear** removes the override and goes back to the compass.
-
-## Distances
-
-Type the number and press Enter (or click **Draw segment**). Accepted formats:
-
-| You type | Result (with millimetre display) |
+| Input | Meaning |
 | --- | --- |
-| `2400` | 2400 (display units) |
-| `2400 mm` | 2400 mm |
-| `2.4 m` | 2400 mm |
+| `2400` | 2400 in current display units |
+| `2400 mm` | 2400 millimetres |
+| `2.4 m` | 2.4 metres |
 | `96 in` | 96 inches |
-| `8'` | 8 feet |
-| `8'-6"` | 8 ft 6 in |
-| `8 ft 6 in` | 8 ft 6 in |
-
-The three preset buttons show their value in the current display unit. Change the unit under
-**Options → Units**; the current distance is converted for you.
-
-## Draw modes
-
-**Model line** (default) — a 3D model curve. Always works, needs no families, and is easy to
-delete. Good for layout grids, routing sketches, clearance lines and reference runs.
-
-**Pipe** — a real pipe element (`PipeType` + `Level` + first available piping system type). The
-project must have a pipe type and a piping system; if not, the pad tells you and you can switch
-back to model lines. Level is the closest level below the start point.
-
-## Work planes
-
-Revit model curves must sit in a sketch plane, so the pad builds one per segment:
-
-| Work plane | Behaviour |
-| --- | --- |
-| Auto (default) | Plane that contains the segment; level runs land on XY, a vertical run on XZ or YZ, sloped runs on a plane containing the direction |
-| XY | Force horizontal. Vertical or sloped directions are refused with a message |
-| XZ | Force the Y-normal plane |
-| YZ | Force the X-normal plane |
-
-*Set view work plane* additionally assigns the plane to the active 3D view, so the plane you drew
-on becomes the view's work plane too (Revit shows the work plane grid). Off by default because it
-changes your view's state.
-
-Sketch planes are cached per axis and offset: a chain of level runs at the same elevation creates
-one plane element, and **Clear all** deletes the helper planes it created.
-
-## Picking
-
-* **Pick start point** — snap to geometry in the 3D view; the anchor is set exactly where you clicked.
-  The same thing is available as the ribbon's **Pick Start** button, which is the fallback if Revit
-  refuses to pick while a dialog is open.
-* **Start from selection** — anchor from the selected element's location point, curve end, or the
-  centre of its bounding box.
-* **Pick end point** — free 3D drawing: pick the end point and the segment is created from the
-  anchor to that point, ignoring the compass. Great for connecting to existing geometry; the
-  compass toggles come back for the next run.
-
-## Undo and clear
-
-* **Undo last** removes the most recent segment drawn from the pad (this session).
-* **Clear all** removes every segment the pad created in this document and the helper sketch
-  planes.
-
-These only touch geometry the pad created — nothing else in the model is modified.
-
-## Recipes
-
-**A 3 m run north, then 1.5 m up, then 2 m east (metric)**
-
-1. `Picked start point`
-2. Click `N`, type `3000`, Enter
-3. Click `Up +Z`, type `1500`, Enter
-4. Click `E`, type `2000`, Enter
-
-**Route on the X axis only**
-
-1. Turn off Chain if you want a fresh start each time.
-2. Axis lock `X`, distance `1200`, Enter. Repeat — every run is exactly along world X.
-
-**A riser from a level to the roof**
-
-1. Pick the start point on the level.
-2. Press `U` (or click `Up +Z`).
-3. Type the height and press Enter.
-
-**30° sloped run to the north-west**
-
-1. Set frame to *Project north*.
-2. Bearing `300` → Set (ortho switches off).
-3. Elevation `30` → Set.
-4. Distance `5000`, Enter. The read-out shows ΔE/ΔN/ΔZ before you commit.
-
-**Screen-relative drawing from a rotated camera**
-
-1. Orbit until the run direction is "into the screen".
-2. Frame → *Screen*. Now `N` means up on screen.
-
-## Where the settings live
-
-`%APPDATA%\PlantDraw\settings.json` — units, frame, toggles, last distance, window size and
-position. Delete the file to reset.
+| `8'` / `8'-6"` / `8 ft 6 in` | Feet and inches |

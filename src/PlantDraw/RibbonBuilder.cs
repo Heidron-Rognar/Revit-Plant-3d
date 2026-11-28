@@ -40,11 +40,23 @@ namespace PlantDraw
                 assemblyPath,
                 Globals.PadCommandClass)
             {
-                ToolTip = "Open the Plant Draw direction pad.",
+                ToolTip = "Open the Plant Draw 3D pipe & duct direction pad.",
                 LongDescription =
-                    "Plant 3D style drawing in the Revit 3D view: compass bearings (N, NE, E, SE, S, SW, W, NW), " +
-                    "up and down, axis locks for X / Y / Z, ortho, exact bearing and rise angles, and a distance box. " +
-                    "Segments are created as model lines or pipes."
+                    "Plant 3D style routing in the Revit 3D view: compass bearings (N, NE, E, SE, S, SW, W, NW), " +
+                    "up and down, axis locks for X / Y / Z, ortho, exact bearing and rise angles, and distance entry. " +
+                    "Routes real Pipes and Ducts (with system, type, size, and auto-elbows/tees) or 3D Model Lines."
+            };
+
+            PushButtonData snapButtonData = new PushButtonData(
+                "PlantDraw_SnapConnector",
+                "Snap\nConnector",
+                assemblyPath,
+                Globals.SnapConnectorCommandClass)
+            {
+                ToolTip = "Snap onto an existing Pipe, Duct, Fitting, or Equipment connector to start routing.",
+                LongDescription =
+                    "Pick any existing pipe, duct, valve, fitting, or equipment port in the 3D view. " +
+                    "Automatically snaps to its open connector (or centerline for a Tee/Takeoff branch) and adopts its system and size."
             };
 
             PushButtonData pickButtonData = new PushButtonData(
@@ -53,8 +65,8 @@ namespace PlantDraw
                 assemblyPath,
                 Globals.PickStartCommandClass)
             {
-                ToolTip = "Pick the start point of the next run in the active 3D view.",
-                LongDescription = "Uses Revit snapping to place the start point exactly on model geometry."
+                ToolTip = "Pick any 3D start point in the active view.",
+                LongDescription = "Uses Revit snapping to place the start point on model geometry or the active work plane."
             };
 
             PushButtonData undoButtonData = new PushButtonData(
@@ -63,7 +75,7 @@ namespace PlantDraw
                 assemblyPath,
                 Globals.UndoCommandClass)
             {
-                ToolTip = "Delete the last segment created from the pad."
+                ToolTip = "Delete the last segment (and elbow/fitting) created from the pad."
             };
 
             PushButtonData clearButtonData = new PushButtonData(
@@ -72,7 +84,7 @@ namespace PlantDraw
                 assemblyPath,
                 Globals.ClearCommandClass)
             {
-                ToolTip = "Delete every segment created from the pad in this document."
+                ToolTip = "Delete every segment and fitting created from the pad in this document."
             };
 
             try
@@ -84,17 +96,20 @@ namespace PlantDraw
                     padButton.Image = IconFactory.CompassIcon(16);
                 }
 
-                IList<RibbonItem> stacked = panel.AddStackedItems(pickButtonData, undoButtonData);
-                if (stacked != null && stacked.Count >= 2)
+                IList<RibbonItem> stacked = panel.AddStackedItems(snapButtonData, pickButtonData, undoButtonData);
+                if (stacked != null && stacked.Count >= 3)
                 {
-                    PushButton pickButton = stacked[0] as PushButton;
-                    if (pickButton != null)
+                    if (stacked[0] is PushButton snapButton)
+                    {
+                        snapButton.Image = IconFactory.SnapIcon(16);
+                    }
+
+                    if (stacked[1] is PushButton pickButton)
                     {
                         pickButton.Image = IconFactory.RouteIcon(16);
                     }
 
-                    PushButton undoButton = stacked[1] as PushButton;
-                    if (undoButton != null)
+                    if (stacked[2] is PushButton undoButton)
                     {
                         undoButton.Image = IconFactory.UndoIcon(16);
                     }

@@ -1,7 +1,6 @@
 using System;
 using System.Windows.Interop;
 using Autodesk.Revit.UI;
-using PlantDraw.Core;
 
 namespace PlantDraw.UI
 {
@@ -59,6 +58,18 @@ namespace PlantDraw.UI
             if (_window != null && _window.IsVisible)
             {
                 _window.RequestRefresh();
+            }
+        }
+
+        public static void ReloadSettingsAndRefresh()
+        {
+            if (_window != null && _window.IsVisible)
+            {
+                _window.Dispatcher.InvokeAsync(new Action(() =>
+                {
+                    _window.ReloadSettingsFromRuntime();
+                    _window.RequestRefresh();
+                }));
             }
         }
 

@@ -15,6 +15,21 @@ namespace PlantDraw.UI
         private static readonly Brush AmberBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xE0, 0x7B, 0x00)));
         private static readonly Brush MutedBrush = Freeze(new SolidColorBrush(Color.FromRgb(0x66, 0x72, 0x80)));
         private static readonly Brush RedBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xB0, 0x2A, 0x2A)));
+        private static readonly Brush BlueBrush = Freeze(new SolidColorBrush(Color.FromRgb(0x2F, 0x6F, 0xD0)));
+
+        public static ImageSource SnapIcon(int size)
+        {
+            return Render(size, (context, side) =>
+            {
+                double center = side / 2.0;
+                Pen pipePen = new Pen(BlueBrush, Math.Max(1.4, side * 0.14));
+                context.DrawLine(pipePen, new Point(side * 0.14, center), new Point(side * 0.52, center));
+
+                Pen ringPen = new Pen(AmberBrush, Math.Max(1.2, side * 0.10));
+                context.DrawEllipse(null, ringPen, new Point(side * 0.68, center), side * 0.18, side * 0.18);
+                context.DrawEllipse(AmberBrush, null, new Point(side * 0.68, center), side * 0.06, side * 0.06);
+            });
+        }
 
         public static ImageSource CompassIcon(int size)
         {
