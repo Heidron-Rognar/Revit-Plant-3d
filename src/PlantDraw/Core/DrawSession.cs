@@ -5,18 +5,22 @@ using Autodesk.Revit.DB;
 
 namespace PlantDraw.Core
 {
-    /// <summary>One committed segment, remembered so it can be undone again.</summary>
+    /// <summary>One committed segment (and any fittings placed with it), remembered so it can be undone cleanly.</summary>
     public sealed class CreatedSegment
     {
         public ElementId ElementId { get; set; } = ElementId.InvalidElementId;
         public ElementId SketchPlaneId { get; set; } = ElementId.InvalidElementId;
+        public List<ElementId> FittingIds { get; } = new List<ElementId>();
+        public ElementId TrimmedPreviousElementId { get; set; } = ElementId.InvalidElementId;
+        public XYZ StartPoint { get; set; } = XYZ.Zero;
+        public XYZ EndPoint { get; set; } = XYZ.Zero;
         public double Length { get; set; }
         public string Kind { get; set; }
     }
 
     /// <summary>
-    /// Per-document drawing state: where the pen currently is, what has been drawn, and how
-    /// the compass maps onto this document's north.
+    /// Per-document drawing state: where the pen currently is, active connector/chain state,
+    /// what has been drawn, and how the compass maps onto this document's north.
     /// </summary>
     public sealed class DrawSession
     {
@@ -34,11 +38,34 @@ namespace PlantDraw.Core
 
         public bool HasAnchor { get; private set; }
 
+        /// <summary>Element at the current anchor whose connector will be auto-joined on the next segment.</summary>
+        public ElementId ActiveChainElementId { get; private set; } = ElementId.InvalidElementId;
+
+        /// <summary>True when the anchor lies along the body of an existing pipe/duct for a Tee/Takeoff branch.</summary>
+        public bool ActiveAnchorIsBranch { get; private set; }
+
+        /// <summary>Short label when the anchor is snapped to an existing MEP connector/curve.</summary>
+        public string ActiveSnapSummary { get; private set; }
+
         public double TotalLength { get; private set; }
 
         public int SegmentCount
         {
             get { return _created.Count; }
+        }
+
+        public int FittingCount
+        {
+            get
+            {
+                int total = 0;
+                foreach (CreatedSegment seg in _created)
+                {
+                    total += seg.FittingIds.Count;
+                }
+
+                return total;
+            }
         }
 
         public bool FlipTrueNorth { get; set; }
@@ -52,11 +79,40 @@ namespace PlantDraw.Core
         {
             Anchor = new XYZ(point.X, point.Y, point.Z);
             HasAnchor = true;
+            ActiveChainElementId = ElementId.InvalidElementId;
+            ActiveAnchorIsBranch = false;
+            ActiveSnapSummary = null;
+        }
+
+        public void SetConnectorAnchor(ConnectorSnapInfo snap)
+        {
+            if (snap == null)
+            {
+                return;
+            }
+
+            Anchor = new XYZ(snap.Point.X, snap.Point.Y, snap.Point.Z);
+            HasAnchor = true;
+            ActiveChainElementId = snap.HostElementId ?? ElementId.InvalidElementId;
+            ActiveAnchorIsBranch = snap.IsBranchOnCurve;
+            ActiveSnapSummary = snap.Summary;
+        }
+
+        public void AdvanceChain(XYZ endPoint, ElementId createdElementId)
+        {
+            Anchor = new XYZ(endPoint.X, endPoint.Y, endPoint.Z);
+            HasAnchor = true;
+            ActiveChainElementId = createdElementId ?? ElementId.InvalidElementId;
+            ActiveAnchorIsBranch = false;
+            ActiveSnapSummary = null;
         }
 
         public void ClearAnchor()
         {
             HasAnchor = false;
+            ActiveChainElementId = ElementId.InvalidElementId;
+            ActiveAnchorIsBranch = false;
+            ActiveSnapSummary = null;
         }
 
         public void RegisterSegment(SegmentResult result)
@@ -66,18 +122,70 @@ namespace PlantDraw.Core
                 return;
             }
 
-            _created.Add(new CreatedSegment
+            CreatedSegment record = new CreatedSegment
             {
                 ElementId = result.ElementId,
                 SketchPlaneId = result.SketchPlaneId,
+                TrimmedPreviousElementId = result.TrimmedPreviousElementId ?? ElementId.InvalidElementId,
+                StartPoint = result.StartPoint ?? XYZ.Zero,
+                EndPoint = result.EndPoint ?? XYZ.Zero,
                 Length = result.Length,
                 Kind = result.Kind
-            });
+            };
 
+            if (result.FittingIds != null && result.FittingIds.Count > 0)
+            {
+                record.FittingIds.AddRange(result.FittingIds);
+            }
+
+            _created.Add(record);
             TotalLength += result.Length;
         }
 
-        /// <summary>Removes the last segment. Returns a message describing what happened.</summary>
+        /// <summary>
+        /// Ensures the active 3D view has a work plane before calling <c>Selection.PickPoint</c>,
+        /// preventing Revit's "No work plane set in current view" exception in fresh 3D views.
+        /// </summary>
+        public void EnsureWorkPlaneForPick(View view)
+        {
+            if (Document == null || !Document.IsValidObject || view == null || !view.IsValidObject)
+            {
+                return;
+            }
+
+            if (!(view is View3D))
+            {
+                return;
+            }
+
+            try
+            {
+                if (view.SketchPlane != null && view.SketchPlane.IsValidObject)
+                {
+                    return;
+                }
+            }
+            catch
+            {
+                // Proceed to assign a default horizontal plane.
+            }
+
+            XYZ origin = HasAnchor ? Anchor : DefaultAnchor(Document, view, null);
+            TransactionGuard(() =>
+            {
+                bool created;
+                SketchPlane plane = WorkPlaneFactory.Resolve(
+                    Document,
+                    origin,
+                    XYZ.BasisX,
+                    PlaneMode.XY,
+                    _planeCache,
+                    out created);
+                view.SketchPlane = plane;
+            }, "Plant Draw - set pick work plane");
+        }
+
+        /// <summary>Removes the last segment (and any elbow/fitting placed with it) and restores the anchor.</summary>
         public string UndoLast()
         {
             if (_created.Count == 0)
@@ -90,20 +198,48 @@ namespace PlantDraw.Core
 
             TransactionGuard(() =>
             {
-                if (last.ElementId != ElementId.InvalidElementId && Document.GetElement(last.ElementId) != null)
+                // Delete fittings first so the previous segment's connector is freed cleanly.
+                foreach (ElementId fitId in last.FittingIds)
+                {
+                    if (fitId != null && fitId != ElementId.InvalidElementId && Document.GetElement(fitId) != null)
+                    {
+                        Document.Delete(fitId);
+                    }
+                }
+
+                if (last.ElementId != null && last.ElementId != ElementId.InvalidElementId && Document.GetElement(last.ElementId) != null)
                 {
                     Document.Delete(last.ElementId);
+                }
+
+                if (last.TrimmedPreviousElementId != null && last.TrimmedPreviousElementId != ElementId.InvalidElementId)
+                {
+                    MepConnectorHelper.RestoreTrimmedEndpoint(Document, last.TrimmedPreviousElementId, last.StartPoint);
                 }
             }, "Plant Draw - undo segment");
 
             TotalLength = Math.Max(0.0, TotalLength - last.Length);
 
-            if (_created.Count == 0)
+            if (_created.Count > 0)
             {
-                HasAnchor = false;
+                CreatedSegment prev = _created[_created.Count - 1];
+                Anchor = new XYZ(prev.EndPoint.X, prev.EndPoint.Y, prev.EndPoint.Z);
+                HasAnchor = true;
+                ActiveChainElementId = prev.ElementId;
+                ActiveAnchorIsBranch = false;
+                ActiveSnapSummary = null;
+            }
+            else
+            {
+                Anchor = new XYZ(last.StartPoint.X, last.StartPoint.Y, last.StartPoint.Z);
+                HasAnchor = true;
+                ActiveChainElementId = ElementId.InvalidElementId;
+                ActiveAnchorIsBranch = false;
+                ActiveSnapSummary = null;
             }
 
-            return string.Format("Removed the last {0}.", last.Kind ?? "segment");
+            string fittingSuffix = last.FittingIds.Count > 0 ? " (and fitting)" : string.Empty;
+            return string.Format("Removed the last {0}{1}.", last.Kind ?? "segment", fittingSuffix);
         }
 
         /// <summary>Deletes everything this session created.</summary>
@@ -111,7 +247,7 @@ namespace PlantDraw.Core
         {
             if (_created.Count == 0 && _planeCache.Count == 0)
             {
-                HasAnchor = false;
+                ClearAnchor();
                 return "Nothing to clear.";
             }
 
@@ -122,7 +258,15 @@ namespace PlantDraw.Core
             {
                 foreach (CreatedSegment segment in segments)
                 {
-                    if (segment.ElementId != ElementId.InvalidElementId && Document.GetElement(segment.ElementId) != null)
+                    foreach (ElementId fitId in segment.FittingIds)
+                    {
+                        if (fitId != null && fitId != ElementId.InvalidElementId && Document.GetElement(fitId) != null)
+                        {
+                            Document.Delete(fitId);
+                        }
+                    }
+
+                    if (segment.ElementId != null && segment.ElementId != ElementId.InvalidElementId && Document.GetElement(segment.ElementId) != null)
                     {
                         Document.Delete(segment.ElementId);
                     }
@@ -141,7 +285,7 @@ namespace PlantDraw.Core
             _created.Clear();
             _planeCache.Clear();
             TotalLength = 0.0;
-            HasAnchor = false;
+            ClearAnchor();
 
             return string.Format("Cleared {0} segment(s).", count);
         }
@@ -224,7 +368,7 @@ namespace PlantDraw.Core
             return XYZ.Zero;
         }
 
-        /// <summary>Start point taken from the current selection (element location or bounding box centre).</summary>
+        /// <summary>Start point taken from the current selection (open MEP connector, element location, or bounding box centre).</summary>
         public static XYZ AnchorFromSelection(Document document, View view, ICollection<ElementId> selection)
         {
             if (document == null || !document.IsValidObject || selection == null || selection.Count == 0)
@@ -235,6 +379,11 @@ namespace PlantDraw.Core
             foreach (ElementId id in selection)
             {
                 Element element = document.GetElement(id);
+                if (MepConnectorHelper.TrySnapElement(document, element, null, LengthDisplay.Millimeters, out ConnectorSnapInfo snap))
+                {
+                    return snap.Point;
+                }
+
                 XYZ point = AnchorFromElement(element, view);
                 if (point != null)
                 {

@@ -1,120 +1,88 @@
-# Installing Plant Draw
+# Installing Plant Draw (Revit 2025 / 2026)
+
+Plant Draw installs **per-user** into `%LOCALAPPDATA%\PlantDraw` and `%APPDATA%\Autodesk\Revit\Addins\<version>\`—so **no Administrator rights** are needed (even on locked-down company workstations).
 
 ## 1. Prerequisites
 
 | Requirement | Notes |
 | --- | --- |
-| Autodesk Revit 2025 or 2026 | Revit is only available for Windows. |
-| .NET 8 SDK | https://dotnet.microsoft.com/download/dotnet/8.0 — needed to build, not to run. |
-| Revit API assemblies | Installed with Revit, at `C:\Program Files\Autodesk\Revit 2026\`. |
+| **Autodesk Revit 2025 or 2026** (Windows x64) | Close Revit before installing or updating so `PlantDraw.dll` is not locked. |
+| **.NET 8 SDK (x64)** (or newer, e.g. .NET 9 / 10 SDK) | Needed once to compile `PlantDraw.dll`: https://dotnet.microsoft.com/download/dotnet/8.0 |
 
-Check the SDK:
+To check if the .NET SDK is already on your PC, open PowerShell or Command Prompt and run:
 
 ```powershell
 dotnet --list-sdks
 ```
 
-You need a line starting with `8.`.
+If you see `8.0.x` (or newer), you are ready to go.
 
-## 2. One-command install
+---
 
-From the repository root:
+## 2. Easiest Install (Double-Click `Install-PlantDraw.bat`)
+
+1. **Close Revit** if it is open.
+2. In Windows File Explorer, open the repository folder and double-click **`Install-PlantDraw.bat`**.
+
+Or run from PowerShell in the repository root:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\install\Install-PlantDraw.ps1
 ```
 
-What it does:
+### What the installer does automatically
+1. Clears Windows *Mark-of-the-Web* (`Unblock-File`) if you downloaded the repository as a `.zip` file.
+2. Auto-detects **Revit 2026** and/or **Revit 2025** (including non-default drive paths registered in Windows).
+3. Builds `PlantDraw.dll` (`Release | x64`, `net8.0-windows`).
+4. Copies `PlantDraw.dll` to `%LOCALAPPDATA%\PlantDraw\bin\`.
+5. Writes `PlantDraw.addin` into `%APPDATA%\Autodesk\Revit\Addins\2026\` (and/or `2025\`).
 
-1. runs `dotnet build src\PlantDraw\PlantDraw.csproj -c Release -p:Platform=x64 -p:RevitVersion=2026`;
-2. copies `PlantDraw.dll` (and the .pdb) to `%LOCALAPPDATA%\PlantDraw\bin\`;
-3. writes `%APPDATA%\Autodesk\Revit\Addins\2026\PlantDraw.addin` pointing at that DLL.
+### First Launch in Revit
+1. Start **Revit 2026** (or **2025**).
+2. Revit will show a one-time **Security – Unsigned Add-In** dialog for `PlantDraw.dll` — click **Always Load**.
+3. Open your Mechanical or Company HVAC template, switch to an orthographic **`{3D}`** view, and open the **Plant Draw** ribbon tab → **3D Direction Pad**.
 
-No administrator rights, no changes to the Revit installation folder.
+---
 
-Useful switches:
+## 3. Useful Installer Options
 
 ```powershell
-# Revit 2025
-.\install\Install-PlantDraw.ps1 -RevitVersion 2025
+# Target Revit 2025 specifically
+powershell -ExecutionPolicy Bypass -File .\install\Install-PlantDraw.ps1 -RevitVersion 2025
 
-# Revit installed somewhere unusual
-.\install\Install-PlantDraw.ps1 -RevitApiDir "D:\Apps\Autodesk\Revit 2026\"
+# Custom Revit installation folder (e.g. D:\ drive)
+powershell -ExecutionPolicy Bypass -File .\install\Install-PlantDraw.ps1 -RevitApiDir "D:\Autodesk\Revit 2026\"
 
-# rebuild already done
-.\install\Install-PlantDraw.ps1 -SkipBuild
-
-# debug build
-.\install\Install-PlantDraw.ps1 -Configuration Debug
+# Install an already-compiled build without running dotnet build
+powershell -ExecutionPolicy Bypass -File .\install\Install-PlantDraw.ps1 -SkipBuild
 ```
 
-Then start Revit and look for the **Plant Draw** tab.
+---
 
-## 3. Build only
+## 4. Building Without Installing (Visual Studio or CLI)
 
 ```powershell
-.\build.ps1                          # Release, Revit 2026
-.\build.ps1 -Configuration Debug -RevitVersion 2025
+.\build.ps1
 ```
 
 Output: `src\PlantDraw\bin\Release\PlantDraw.dll`.
 
-In Visual Studio: open `PlantDraw.sln`, pick the `Release | x64` configuration, build. If Revit is
-not in the default location, set the API folder once in a user property file
-`src\PlantDraw\PlantDraw.user.props`:
+In **Visual Studio 2022+**: open `PlantDraw.sln`, choose **`Release | x64`**, and click **Build Solution**. If Revit is installed in a custom directory, create `src\PlantDraw\PlantDraw.user.props`:
 
 ```xml
 <Project>
   <PropertyGroup>
-    <RevitApiDir>D:\Apps\Autodesk\Revit 2026\</RevitApiDir>
+    <RevitApiDir>D:\Autodesk\Revit 2026\</RevitApiDir>
   </PropertyGroup>
 </Project>
 ```
 
-## 4. Manual install
+---
 
-1. Build `PlantDraw.dll`.
-2. Copy it anywhere permanent, for example `C:\Tools\PlantDraw\PlantDraw.dll`.
-3. Copy `install\PlantDraw.addin` to `%APPDATA%\Autodesk\Revit\Addins\2026\`.
-4. Open that file and replace `__ASSEMBLY__` with the full DLL path:
+## 5. Updating or Uninstalling
 
-```xml
-<AddIn Type="Application">
-  <Name>Plant Draw</Name>
-  <Assembly>C:\Tools\PlantDraw\PlantDraw.dll</Assembly>
-  <AddInId>A6C2F0B4-9E3D-4C77-8A31-5B0E7C1D4F22</AddInId>
-  <FullClassName>PlantDraw.App</FullClassName>
-  <VendorId>PLDRW</VendorId>
-  <VendorDescription>Plant Draw - Plant 3D style 3D direction pad for Revit</VendorDescription>
-</AddIn>
-```
-
-`FullClassName` must stay `PlantDraw.App` — that is the `IExternalApplication` entry point.
-
-> All-users install: put the manifest in
-> `C:\ProgramData\Autodesk\Revit\Addins\2026\` instead. That needs admin rights.
-
-## 5. Uninstall
-
-```powershell
-.\install\Uninstall-PlantDraw.ps1
-```
-
-Removes the manifest from the 2024–2027 add-ins folders and deletes
-`%LOCALAPPDATA%\PlantDraw`. Add `-KeepFiles` to leave the binaries in place.
-
-Manual uninstall: delete `%APPDATA%\Autodesk\Revit\Addins\2026\PlantDraw.addin` and restart Revit.
-
-## 6. Updating
-
-Close Revit (the DLL is locked while Revit runs), then run the installer again. Your pad
-preferences in `%APPDATA%\PlantDraw\settings.json` are kept.
-
-## 7. Unblocking a downloaded copy
-
-If you moved the repository as a ZIP, Windows may mark the DLL as coming from another computer.
-Revit then silently skips the add-in. Clear the mark:
-
-```powershell
-Get-ChildItem -Path $env:LOCALAPPDATA\PlantDraw -Recurse | Unblock-File
-```
+* **Update**: Close Revit, pull/download the latest folder, and double-click **`Install-PlantDraw.bat`** again. Your saved settings in `%APPDATA%\PlantDraw\settings.json` are preserved.
+* **Uninstall**:
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File .\install\Uninstall-PlantDraw.ps1
+  ```

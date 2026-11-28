@@ -3,16 +3,19 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Plant Draw - 3D Direction Pad (browser preview)</title>
+<title>Plant Draw 2.0 - 3D Pipe &amp; Duct Direction Pad (browser preview)</title>
 <style>
   :root {
     --bg: #f5f6f8;
     --panel: #ffffff;
+    --subpanel: #fafbfd;
     --line: #dde3ea;
     --ink: #22303d;
-    --muted: #7a8693;
+    --muted: #687583;
     --accent: #e07b00;
     --accent-soft: #ffc96b;
+    --pipe: #1f78c1;
+    --duct: #2e8b6e;
     --x: #d64545;
     --y: #3c9a5f;
     --z: #2f6fd0;
@@ -39,12 +42,12 @@
   main {
     flex: 1;
     display: grid;
-    grid-template-columns: 360px minmax(320px, 1fr) minmax(320px, 1.1fr);
+    grid-template-columns: 350px minmax(350px, 1.05fr) minmax(360px, 1.25fr);
     gap: 14px;
     padding: 8px 18px 12px;
     align-items: start;
   }
-  @media (max-width: 1100px) {
+  @media (max-width: 1140px) {
     main { grid-template-columns: 1fr; }
   }
   .panel {
@@ -53,6 +56,14 @@
     border-radius: 8px;
     padding: 12px;
   }
+  .subbox {
+    margin-top: 8px;
+    padding: 9px 10px;
+    background: var(--subpanel);
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+  }
+  .hidden { display: none !important; }
   .panel h2 {
     font-size: 11px;
     text-transform: uppercase;
@@ -62,7 +73,7 @@
     font-weight: 600;
   }
   canvas { display: block; width: 100%; height: auto; }
-  .row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; align-items: center; }
   .row.center { justify-content: center; }
   button {
     font: inherit;
@@ -76,6 +87,7 @@
   button:hover { background: #f6f9fc; }
   button:active { transform: translateY(1px); }
   button.on { background: var(--accent-soft); border-color: #d9a63a; font-weight: 600; }
+  button.snap { border-color: #93b7de; background: linear-gradient(#f7fbff, #eaf3fc); font-weight: 600; }
   button.primary {
     width: 100%;
     padding: 11px;
@@ -84,19 +96,22 @@
     background: var(--accent-soft);
     border-color: #d9a63a;
   }
-  button.danger.on { background: #f7d9d9; border-color: #cf9a9a; }
-  label.field { display: flex; align-items: center; gap: 6px; margin-top: 8px; color: var(--muted); }
+  button.danger { color: #8c2323; }
+  label.field { display: flex; align-items: center; gap: 6px; margin-top: 7px; color: var(--muted); flex-wrap: wrap; }
+  label.field span.lbl { min-width: 64px; }
+  label.chk { display: flex; align-items: center; gap: 6px; margin-top: 8px; color: var(--ink); font-size: 12.5px; cursor: pointer; }
   input[type=text], input[type=number], select {
     font: inherit;
     padding: 4px 6px;
     border: 1px solid #c6cfd9;
     border-radius: 4px;
-    width: 84px;
+    width: 82px;
     color: var(--ink);
+    background: #fff;
   }
-  select { width: 120px; }
+  select.wide { width: 168px; }
   .hint { color: var(--muted); font-size: 11.5px; margin: 10px 0 0; }
-  .reads { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; }
+  .reads { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 0; }
   .reads dt { color: var(--muted); margin: 0; }
   .reads dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
   footer {
@@ -132,12 +147,12 @@
 <body>
 
 <header>
-  <h1>Plant Draw &mdash; 3D Direction Pad</h1>
-  <p>Browser mock-up of the Revit add-in panel. Same compass, same toggles, same maths &mdash; the real
-     add-in writes model lines or pipes into your Revit 3D view.</p>
+  <h1>Plant Draw 2.0 &mdash; 3D Pipe &amp; Duct Direction Pad</h1>
+  <p>Interactive preview of the Revit 2025/2026 add-in: route real <strong>Pipes</strong> &amp; <strong>Ducts</strong> with sizes, MEP systems, connector snapping, and automatic elbows.</p>
 </header>
 
 <main>
+  <!-- LEFT: COMPASS -->
   <section class="panel">
     <h2>Compass &amp; axis lock</h2>
     <canvas id="compass" width="720" height="720" aria-label="Compass pad"></canvas>
@@ -150,7 +165,7 @@
     </div>
 
     <div class="row center" id="axis-row">
-      <span style="color:var(--muted); align-self:center">Axis lock:</span>
+      <span style="color:var(--muted)">Axis lock:</span>
       <button class="axis-btn on" data-axis="none">None</button>
       <button class="axis-btn" data-axis="X">X</button>
       <button class="axis-btn" data-axis="Y">Y</button>
@@ -158,12 +173,13 @@
     </div>
 
     <p class="hint">Click a ring sector for a bearing, or a coloured gizmo arm to lock onto a world axis.
-      Keys: N E S W, U / D, X Y Z, F8 for ortho, Enter to draw.</p>
+      Keys: <strong>N E S W</strong>, <strong>U / D</strong>, <strong>X Y Z</strong>, <strong>F8</strong> ortho, <strong>Enter</strong> draw.</p>
   </section>
 
+  <!-- MIDDLE: DIRECTION + MEP ROUTING + SESSION -->
   <section class="panel">
     <h2>Direction</h2>
-    <div class="row">
+    <div class="row" style="margin-top:0">
       <button class="on" data-frame="project">Project north</button>
       <button data-frame="true">True north</button>
       <button data-frame="screen">Screen</button>
@@ -172,36 +188,118 @@
       <button id="ortho">Ortho (F8)</button>
       <button id="chain" class="on">Chain</button>
     </div>
-    <label class="field">Bearing&deg;
+    <label class="field">
+      <span class="lbl">Bearing&deg;</span>
       <input type="text" id="bearing" placeholder="0-360" />
       <button data-act="apply-bearing">Set</button>
       <button data-act="clear-bearing">Clear</button>
     </label>
-    <label class="field">Elevation&deg;
+    <label class="field">
+      <span class="lbl">Elevation&deg;</span>
       <input type="text" id="elevation" placeholder="-90..90" />
       <button data-act="apply-elevation">Set</button>
       <button data-act="clear-elevation">Clear</button>
     </label>
 
-    <h2 style="margin-top:16px">Segment</h2>
-    <label class="field">Distance
+    <h2 style="margin-top:14px">Segment &amp; MEP Routing</h2>
+    <label class="field" style="margin-top:0">
+      <span class="lbl">Distance</span>
       <input type="text" id="distance" value="1000" />
       <select id="units">
         <option value="mm">mm</option>
         <option value="cm">cm</option>
         <option value="m">m</option>
       </select>
-    </label>
-    <div class="row">
       <button data-quick="500">500</button>
       <button data-quick="1000">1000</button>
       <button data-quick="2000">2000</button>
+    </label>
+
+    <div class="row">
+      <span style="color:var(--muted)">Draw as:</span>
+      <button class="on" data-mode="pipe">Pipe</button>
+      <button data-mode="duct">Duct</button>
+      <button data-mode="line">Model line</button>
     </div>
+
+    <!-- PIPE SUBPANEL -->
+    <div id="pipe-options" class="subbox">
+      <label class="field" style="margin-top:0">
+        <span class="lbl">System</span>
+        <select id="pipe-system" class="wide">
+          <option value="Hydronic Supply">Hydronic Supply</option>
+          <option value="Hydronic Return">Hydronic Return</option>
+          <option value="Domestic Cold Water">Domestic Cold Water</option>
+          <option value="Domestic Hot Water">Domestic Hot Water</option>
+          <option value="Sanitary">Sanitary</option>
+          <option value="Fire Protection Wet">Fire Protection Wet</option>
+        </select>
+      </label>
+      <label class="field">
+        <span class="lbl">Pipe type</span>
+        <select id="pipe-type" class="wide">
+          <option value="Standard - Carbon Steel">Standard - Carbon Steel</option>
+          <option value="Chilled Water">Chilled Water</option>
+          <option value="Copper Type L">Copper Type L</option>
+          <option value="PVC Schedule 40">PVC Schedule 40</option>
+        </select>
+      </label>
+      <label class="field">
+        <span class="lbl">Diameter</span>
+        <input type="text" id="pipe-diam" list="pipe-sizes" value="50" />
+        <datalist id="pipe-sizes">
+          <option value="15"></option><option value="20"></option><option value="25"></option>
+          <option value="32"></option><option value="40"></option><option value="50"></option>
+          <option value="65"></option><option value="80"></option><option value="100"></option>
+          <option value="150"></option><option value="200"></option>
+        </datalist>
+        <span id="pipe-unit-lbl">mm</span>
+      </label>
+    </div>
+
+    <!-- DUCT SUBPANEL -->
+    <div id="duct-options" class="subbox hidden">
+      <label class="field" style="margin-top:0">
+        <span class="lbl">System</span>
+        <select id="duct-system" class="wide">
+          <option value="Supply Air">Supply Air</option>
+          <option value="Return Air">Return Air</option>
+          <option value="Exhaust Air">Exhaust Air</option>
+        </select>
+      </label>
+      <label class="field">
+        <span class="lbl">Duct type</span>
+        <select id="duct-type" class="wide">
+          <option value="Default [Rect]" data-profile="rect">Default [Rect]</option>
+          <option value="Mitered Elbows [Rect]" data-profile="rect">Mitered Elbows [Rect]</option>
+          <option value="Round Duct - Taps [Round]" data-profile="round">Round Duct - Taps [Round]</option>
+          <option value="Oval Duct [Oval]" data-profile="oval">Oval Duct [Oval]</option>
+        </select>
+      </label>
+      <label id="duct-rect-row" class="field">
+        <span class="lbl">Width &times; H</span>
+        <input type="text" id="duct-width" value="400" style="width:66px" />
+        <span>&times;</span>
+        <input type="text" id="duct-height" value="250" style="width:66px" />
+        <span id="duct-rect-unit-lbl">mm</span>
+        <button data-act="swap-wh" title="Swap duct width and height">Swap W/H</button>
+      </label>
+      <label id="duct-round-row" class="field hidden">
+        <span class="lbl">Diameter</span>
+        <input type="text" id="duct-diam" value="250" />
+        <span id="duct-round-unit-lbl">mm</span>
+      </label>
+    </div>
+
+    <div id="autofit-row" class="row">
+      <button id="autofit" class="on">Auto-elbows &amp; fittings: ON</button>
+    </div>
+
     <div class="row">
       <button class="primary" id="draw">Draw segment (Enter)</button>
     </div>
 
-    <h2 style="margin-top:16px">Read-out</h2>
+    <h2 style="margin-top:14px">Read-out</h2>
     <dl class="reads">
       <dt>Direction</dt><dd id="r-direction">-</dd>
       <dt>Bearing / rise</dt><dd id="r-bearing">-</dd>
@@ -211,19 +309,27 @@
       <dt>Session</dt><dd id="r-session">0 segments</dd>
     </dl>
 
-    <h2 style="margin-top:16px">Session</h2>
+    <h2 style="margin-top:14px">Session &amp; Connector Snapping</h2>
+    <div class="row" style="margin-top:0">
+      <button class="snap" data-act="snap-pump" title="Simulate snapping onto an existing Pump DN80 piping nozzle">Snap Pump &Oslash;80</button>
+      <button class="snap" data-act="snap-ahu" title="Simulate snapping onto an existing AHU 500x300 duct collar">Snap AHU 500&times;300</button>
+      <button data-act="reset-anchor">Anchor to origin</button>
+    </div>
     <div class="row">
       <button data-act="undo">Undo last</button>
       <button data-act="clear" class="danger">Clear all</button>
-      <button data-act="reset-anchor">Anchor to origin</button>
+      <button id="match-snap" class="on">Match MEP on snap</button>
     </div>
   </section>
 
+  <!-- RIGHT: 3D MODEL PREVIEW -->
   <section class="panel">
-    <h2>Model preview <span class="badge">isometric</span></h2>
-    <canvas id="view" width="900" height="720" aria-label="Isometric model preview"></canvas>
-    <p class="hint">What the add-in would be adding to your Revit model: each click appends one straight
-      segment from the anchor. X / Y / Z axes are drawn in world colours.</p>
+    <h2>3D MEP Model Preview <span class="badge">drag to orbit &middot; click nozzles to snap</span></h2>
+    <canvas id="view" width="900" height="720" aria-label="3D MEP model preview"></canvas>
+    <div class="row">
+      <button data-act="reset-view">Reset isometric camera</button>
+      <span style="color:var(--muted); font-size:11.5px">Blue = Pipe &middot; Teal = Duct &middot; Amber = Elbows &amp; Model lines</span>
+    </div>
   </section>
 </main>
 
@@ -232,6 +338,32 @@
 <script>
 (function () {
   "use strict";
+
+  // Sample existing MEP equipment ports in the 3D scene so the user can test connector snapping!
+  var SAMPLE_CONNECTORS = [
+    {
+      id: "pump",
+      label: "Pump Nozzle Ø80 (Hydronic Supply)",
+      kind: "pipe",
+      pos: { x: -1.2, y: 0.0, z: 0.4 },
+      outDir: { x: 0, y: 1, z: 0 },
+      system: "Hydronic Supply",
+      type: "Standard - Carbon Steel",
+      diamMm: 80
+    },
+    {
+      id: "ahu",
+      label: "AHU Collar 500x300 (Supply Air)",
+      kind: "duct",
+      profile: "rect",
+      pos: { x: 1.5, y: -0.8, z: 2.2 },
+      outDir: { x: 0, y: 1, z: 0 },
+      system: "Supply Air",
+      type: "Default [Rect]",
+      widthMm: 500,
+      heightMm: 300
+    }
+  ];
 
   // ------------------------------------------------------------------ state
 
@@ -244,12 +376,20 @@
     bearingOverride: null,
     elevationOverride: null,
     chain: true,
+    mode: "pipe",        // "pipe" | "duct" | "line"
+    autoFit: true,
+    matchSnap: true,
     units: "mm",
     trueNorthDeg: 20,
     flipNorth: false,
     anchor: { x: 0, y: 0, z: 0 },
+    chainHead: null,     // { endDir, kind, profile, diamMetres, widthMetres, heightMetres, label }
+    snapSummary: "",
     segments: [],
-    total: 0
+    fittings: [],
+    total: 0,
+    yawDeg: 45,
+    pitchDeg: 35.264
   };
 
   var AXES = { X: { x: 1, y: 0, z: 0 }, Y: { x: 0, y: 1, z: 0 }, Z: { x: 0, y: 0, z: 1 } };
@@ -267,13 +407,14 @@
   function sub(a, b) { return vec(a.x - b.x, a.y - b.y, a.z - b.z); }
   function mul(a, s) { return vec(a.x * s, a.y * s, a.z * s); }
   function dot(a, b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+  function cross(a, b) { return vec(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x); }
   function len(a) { return Math.sqrt(a.x * a.x + a.y * a.y + a.z * a.z); }
   function unit(a) {
     var l = len(a);
     return l < 1e-12 ? vec(0, 0, 0) : vec(a.x / l, a.y / l, a.z / l);
   }
-  function norm360(deg) { var d = deg % 360; return d < 0 ? d + 360 : d; }
-  function rad(deg) { return deg * Math.PI / 180; }
+  function norm360(degVal) { var d = degVal % 360; return d < 0 ? d + 360 : d; }
+  function rad(degVal) { return degVal * Math.PI / 180; }
   function deg(r) { return r * 180 / Math.PI; }
 
   function frameBasis(frame) {
@@ -286,7 +427,13 @@
       };
     }
     if (frame === "screen") {
-      return { east: vec(1, 0, 0), north: vec(0, 1, 0), label: "screen (up = north)" };
+      var yaw = rad(state.yawDeg);
+      var right = unit(vec(Math.cos(yaw - Math.PI / 4), Math.sin(yaw - Math.PI / 4), 0));
+      var north = unit(vec(-right.y, right.x, 0));
+      if (Math.abs( state.yawDeg - 45 ) < 1e-3) {
+        return { east: vec(1, 0, 0), north: vec(0, 1, 0), label: "screen (up = north)" };
+      }
+      return { east: right, north: north, label: "screen (up = north)" };
     }
     return { east: vec(1, 0, 0), north: vec(0, 1, 0), label: "project north" };
   }
@@ -401,9 +548,9 @@
     var match = t.match(/^([-+]?\d*\.?\d+)\s*(mm|cm|m)?$/i);
     if (!match) { return null; }
     var value = parseFloat(match[1]);
-    var unit = (match[2] || state.units).toLowerCase();
-    if (unit === "mm") { return value / 1000; }
-    if (unit === "cm") { return value / 100; }
+    var unitStr = (match[2] || state.units).toLowerCase();
+    if (unitStr === "mm") { return value / 1000; }
+    if (unitStr === "cm") { return value / 100; }
     return value;
   }
 
@@ -421,6 +568,14 @@
 
   function formatPoint(p) {
     return "E " + formatNumber(p.x) + "  N " + formatNumber(p.y) + "  Z " + formatNumber(p.z);
+  }
+
+  function getActiveDuctProfile() {
+    var sel = document.getElementById("duct-type");
+    var val = String(sel.value || "");
+    if (val.toLowerCase().indexOf("round") >= 0) { return "round"; }
+    if (val.toLowerCase().indexOf("oval") >= 0) { return "oval"; }
+    return "rect";
   }
 
   // ------------------------------------------------------------------ status + read-outs
@@ -451,9 +606,15 @@
       document.getElementById("r-next").textContent = resolved.valid ? "check the distance" : "no direction";
     }
 
-    document.getElementById("r-anchor").textContent = formatPoint(state.anchor);
+    var anchorText = formatPoint(state.anchor);
+    if (state.snapSummary) {
+      anchorText += "  [" + state.snapSummary + "]";
+    }
+    document.getElementById("r-anchor").textContent = anchorText;
+
+    var fitPart = state.fittings.length > 0 ? (", " + state.fittings.length + " fitting(s)") : "";
     document.getElementById("r-session").textContent =
-      state.segments.length + " segment(s), " + formatLength(state.total);
+      state.segments.length + " segment(s)" + fitPart + ", " + formatLength(state.total);
 
     return resolved;
   }
@@ -473,6 +634,27 @@
       x: east * ISO_X.x + north * ISO_Y.x + up * ISO_Z.x,
       y: east * ISO_X.y + north * ISO_Y.y + up * ISO_Z.y
     };
+  }
+
+  function projectCamera(p) {
+    var yaw = rad(state.yawDeg);
+    var pitch = rad(state.pitchDeg);
+    // Standard isometric when yaw=45, pitch=35.264: +X bottom-right, +Y bottom-left, +Z up
+    var cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+    var rx = p.x * sinY - p.y * cosY;
+    var ry = p.x * cosY + p.y * sinY;
+    var sinP = Math.sin(pitch), cosP = Math.cos(pitch);
+    return {
+      x: rx * 1.2247449,
+      y: ry * sinP * 1.2247449 - p.z * cosP * 1.2247449
+    };
+  }
+
+  var hoverSector = -1;
+  var hoverAxis = null;
+
+  function nearestSector(bearing) {
+    return RING[Math.round(norm360(bearing) / 45) % 8];
   }
 
   function drawCompass() {
@@ -534,18 +716,11 @@
     ctx.arc(cx, cy, inner, 0, Math.PI * 2);
     ctx.stroke();
 
-    drawGizmo(ctx, cx, cy, inner, resolved);
+    drawGizmo(ctx, cx, cy, inner);
     drawArrow(ctx, cx, cy, inner, resolved);
   }
 
-  var hoverSector = -1;
-  var hoverAxis = null;
-
-  function nearestSector(bearing) {
-    return RING[Math.round(norm360(bearing) / 45) % 8];
-  }
-
-  function drawGizmo(ctx, cx, cy, inner, resolved) {
+  function drawGizmo(ctx, cx, cy, inner) {
     var length = inner * 0.82;
     var fontSize = Math.max(13, Math.round(inner * 0.17));
 
@@ -621,7 +796,6 @@
     var outer = Math.min(compassCanvas.width, compassCanvas.height) / 2 - 14;
     var inner = outer * 0.63;
 
-    // axis arms first
     var length = inner * 0.82;
     var axes = [["X", ISO_X], ["Y", ISO_Y], ["Z", ISO_Z]];
     var best = null;
@@ -682,10 +856,11 @@
     }
   });
 
-  // ------------------------------------------------------------------ model preview
+  // ------------------------------------------------------------------ 3D model preview + orbit + click-snap
 
   var viewCanvas = document.getElementById("view");
   var viewCtx = viewCanvas.getContext("2d");
+  var lastProjectedConnectors = [];
 
   function drawView() {
     var w = viewCanvas.width;
@@ -695,39 +870,39 @@
 
     var background = ctx.createLinearGradient(0, 0, 0, h);
     background.addColorStop(0, "#fbfcfd");
-    background.addColorStop(1, "#eef2f6");
+    background.addColorStop(1, "#eaeff5");
     ctx.fillStyle = background;
     ctx.fillRect(0, 0, w, h);
 
-    // Everything that must stay in frame: anchor, segments and the world axes.
-    var points = [state.anchor, vec(0, 0, 0), vec(1, 0, 0), vec(0, 1, 0), vec(0, 0, 1)];
+    var points = [state.anchor, vec(0, 0, 0), vec(1.2, 0, 0), vec(0, 1.2, 0), vec(0, 0, 1.2)];
+    SAMPLE_CONNECTORS.forEach(function (sc) { points.push(sc.pos); });
     state.segments.forEach(function (segment) { points.push(segment.a, segment.b); });
 
     var minIsoX = Infinity, maxIsoX = -Infinity, minIsoY = Infinity, maxIsoY = -Infinity;
     points.forEach(function (p) {
-      var iso = projectIso(p.x, p.y, p.z);
+      var iso = projectCamera(p);
       minIsoX = Math.min(minIsoX, iso.x);
       maxIsoX = Math.max(maxIsoX, iso.x);
       minIsoY = Math.min(minIsoY, iso.y);
       maxIsoY = Math.max(maxIsoY, iso.y);
     });
 
-    var spanX = Math.max(1.2, maxIsoX - minIsoX);
-    var spanY = Math.max(1.2, maxIsoY - minIsoY);
-    var padding = 54;
+    var spanX = Math.max(2.0, maxIsoX - minIsoX);
+    var spanY = Math.max(2.0, maxIsoY - minIsoY);
+    var padding = 64;
     var scale = Math.min((w - padding * 2) / spanX, (h - padding * 2) / spanY);
     var midIsoX = (minIsoX + maxIsoX) / 2;
     var midIsoY = (minIsoY + maxIsoY) / 2;
 
     function project(p) {
-      var iso = projectIso(p.x, p.y, p.z);
+      var iso = projectCamera(p);
       return {
         x: (iso.x - midIsoX) * scale + (w / 2),
         y: (iso.y - midIsoY) * scale + (h / 2)
       };
     }
 
-    // Ground grid on the XY plane at the anchor elevation.
+    // Ground grid on XY plane
     var worldX = points.map(function (p) { return p.x; });
     var worldY = points.map(function (p) { return p.y; });
     var minWorldX = Math.min.apply(null, worldX);
@@ -735,7 +910,7 @@
     var minWorldY = Math.min.apply(null, worldY);
     var maxWorldY = Math.max.apply(null, worldY);
     var gridStep = niceStep(Math.max(0.5, Math.max(maxWorldX - minWorldX, maxWorldY - minWorldY)) / 8);
-    var gridZ = state.anchor.z;
+    var gridZ = 0;
 
     var gx0 = Math.floor((minWorldX - gridStep * 2) / gridStep) * gridStep;
     var gx1 = maxWorldX + gridStep * 2;
@@ -750,53 +925,115 @@
       var b = project(vec(gx, gy1, gridZ));
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
     }
-
     for (var gy = gy0; gy <= gy1; gy += gridStep) {
       var c = project(vec(gx0, gy, gridZ));
       var d = project(vec(gx1, gy, gridZ));
       ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.stroke();
     }
 
-    // World axes through the origin.
+    // World axes
     drawWorldAxis(ctx, project, vec(1, 0, 0), "#d64545", "X");
     drawWorldAxis(ctx, project, vec(0, 1, 0), "#3c9a5f", "Y");
     drawWorldAxis(ctx, project, vec(0, 0, 1), "#2f6fd0", "Z");
 
-    // Committed segments.
+    // Sample existing MEP nozzles in scene
+    lastProjectedConnectors = [];
+    SAMPLE_CONNECTORS.forEach(function (sc) {
+      var stubStart = add(sc.pos, mul(sc.outDir, -0.35));
+      var p0 = project(stubStart);
+      var p1 = project(sc.pos);
+      ctx.strokeStyle = sc.kind === "pipe" ? "rgba(31,120,193,0.45)" : "rgba(46,139,110,0.45)";
+      ctx.lineWidth = sc.kind === "pipe" ? 10 : 18;
+      ctx.lineCap = "butt";
+      ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+
+      ctx.fillStyle = "#ffffff";
+      ctx.strokeStyle = sc.kind === "pipe" ? "#1f78c1" : "#2e8b6e";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(p1.x, p1.y, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+      ctx.fillStyle = "#485665";
+      ctx.font = "600 12px Segoe UI, system-ui, sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText(sc.label, p1.x + 11, p1.y + 4);
+      lastProjectedConnectors.push({ sc: sc, x: p1.x, y: p1.y });
+    });
+
+    // Committed segments (Pipes, Ducts, Model Lines)
     state.segments.forEach(function (segment, index) {
       var pa = project(segment.a);
       var pb = project(segment.b);
 
-      ctx.strokeStyle = "#2b3d4f";
-      ctx.lineWidth = 6;
-      ctx.lineCap = "round";
-      ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke();
+      if (segment.kind === "pipe") {
+        var pxWidth = Math.max(6, Math.min(26, segment.diamMetres * scale * 1.2));
+        ctx.strokeStyle = "#144d7d";
+        ctx.lineWidth = pxWidth + 3;
+        ctx.lineCap = "round";
+        ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke();
 
-      ctx.strokeStyle = "#ffc96b";
-      ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke();
+        ctx.strokeStyle = "#3392e0";
+        ctx.lineWidth = pxWidth;
+        ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke();
 
-      ctx.fillStyle = "#4a5a6a";
-      ctx.font = "600 15px Segoe UI, system-ui, sans-serif";
+        ctx.strokeStyle = "rgba(255,255,255,0.45)";
+        ctx.lineWidth = Math.max(1.5, pxWidth * 0.25);
+        ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke();
+      } else if (segment.kind === "duct") {
+        var ductSpan = segment.profile === "round" ? segment.diamMetres : Math.max(segment.widthMetres, segment.heightMetres);
+        var dPx = Math.max(11, Math.min(40, ductSpan * scale * 0.95));
+        ctx.strokeStyle = "#1c5d4a";
+        ctx.lineWidth = dPx + 4;
+        ctx.lineCap = segment.profile === "round" ? "round" : "square";
+        ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke();
+
+        ctx.strokeStyle = "#48b393";
+        ctx.lineWidth = dPx;
+        ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke();
+      } else {
+        ctx.strokeStyle = "#2b3d4f";
+        ctx.lineWidth = 5;
+        ctx.lineCap = "round";
+        ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke();
+
+        ctx.strokeStyle = "#ffc96b";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke();
+      }
+
+      ctx.fillStyle = "#2b3d4f";
+      ctx.font = "600 13px Segoe UI, system-ui, sans-serif";
       ctx.textAlign = "left";
-      ctx.fillText(String(index + 1), ((pa.x + pb.x) / 2) + 9, ((pa.y + pb.y) / 2) - 9);
+      ctx.fillText("#" + (index + 1) + " " + segment.specLabel, ((pa.x + pb.x) / 2) + 8, ((pa.y + pb.y) / 2) - 8);
     });
 
-    // Pending segment preview.
+    // Auto-inserted Elbows / Transitions
+    state.fittings.forEach(function (fit) {
+      var pf = project(fit.pos);
+      var r = Math.max(7, Math.min(18, (fit.sizeMetres || 0.1) * scale * 0.65));
+      ctx.fillStyle = "#ffc96b";
+      ctx.strokeStyle = "#9c5600";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(pf.x, pf.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    });
+
+    // Pending rubber-band preview
     var resolved = resolveDirection();
     var distance = parseDistance(document.getElementById("distance").value);
     if (resolved.valid && distance && distance > 0) {
       var end = add(state.anchor, mul(resolved.vector, distance));
       var from = project(state.anchor);
       var to = project(end);
-      ctx.strokeStyle = "rgba(224,123,0,0.85)";
+      ctx.strokeStyle = "rgba(224,123,0,0.88)";
       ctx.lineWidth = 3;
       ctx.setLineDash([10, 7]);
       ctx.beginPath(); ctx.moveTo(from.x, from.y); ctx.lineTo(to.x, to.y); ctx.stroke();
       ctx.setLineDash([]);
     }
 
-    // Anchor marker.
+    // Active Anchor marker
     var anchorPoint = project(state.anchor);
     ctx.fillStyle = "#ffffff";
     ctx.strokeStyle = "#e07b00";
@@ -807,7 +1044,7 @@
     ctx.stroke();
 
     ctx.fillStyle = "#7a8693";
-    ctx.font = "14px Segoe UI, system-ui, sans-serif";
+    ctx.font = "13px Segoe UI, system-ui, sans-serif";
     ctx.textAlign = "left";
     ctx.fillText("grid " + formatLength(gridStep), 16, h - 16);
   }
@@ -823,9 +1060,9 @@
     ctx.stroke();
 
     ctx.fillStyle = colour;
-    ctx.font = "600 16px Segoe UI, system-ui, sans-serif";
+    ctx.font = "600 15px Segoe UI, system-ui, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(label, b.x + 13, b.y - 5);
+    ctx.fillText(label, b.x + 12, b.y - 4);
   }
 
   function niceStep(raw) {
@@ -836,9 +1073,59 @@
     return nice * Math.pow(10, exponent);
   }
 
+  // Orbit drag & nozzle click on 3D view
+  var dragOrbit = null;
+  viewCanvas.addEventListener("mousedown", function (ev) {
+    dragOrbit = { x: ev.clientX, y: ev.clientY, yaw: state.yawDeg, pitch: state.pitchDeg, moved: false };
+  });
+  window.addEventListener("mousemove", function (ev) {
+    if (!dragOrbit) { return; }
+    var dx = ev.clientX - dragOrbit.x;
+    var dy = ev.clientY - dragOrbit.y;
+    if (Math.abs(dx) > 3 || Math.abs(dy) > 3) { dragOrbit.moved = true; }
+    if (dragOrbit.moved) {
+      state.yawDeg = dragOrbit.yaw + dx * 0.45;
+      state.pitchDeg = Math.max(-75, Math.min(80, dragOrbit.pitch + dy * 0.35));
+      refresh();
+    }
+  });
+  window.addEventListener("mouseup", function () { dragOrbit = null; });
+  viewCanvas.addEventListener("click", function (ev) {
+    var rect = viewCanvas.getBoundingClientRect();
+    var sx = viewCanvas.width / rect.width;
+    var sy = viewCanvas.height / rect.height;
+    var cx = (ev.clientX - rect.left) * sx;
+    var cy = (ev.clientY - rect.top) * sy;
+    for (var i = 0; i < lastProjectedConnectors.length; i++) {
+      var item = lastProjectedConnectors[i];
+      var dist = Math.hypot(cx - item.x, cy - item.y);
+      if (dist <= 16) {
+        snapToSampleConnector(item.sc);
+        return;
+      }
+    }
+  });
+
   // ------------------------------------------------------------------ interactions
 
+  function syncModePanels() {
+    document.getElementById("pipe-options").classList.toggle("hidden", state.mode !== "pipe");
+    document.getElementById("duct-options").classList.toggle("hidden", state.mode !== "duct");
+    document.getElementById("autofit-row").classList.toggle("hidden", state.mode === "line");
+
+    if (state.mode === "duct") {
+      var prof = getActiveDuctProfile();
+      document.getElementById("duct-round-row").classList.toggle("hidden", prof !== "round");
+      document.getElementById("duct-rect-row").classList.toggle("hidden", prof === "round");
+    }
+
+    document.getElementById("pipe-unit-lbl").textContent = state.units;
+    document.getElementById("duct-rect-unit-lbl").textContent = state.units;
+    document.getElementById("duct-round-unit-lbl").textContent = state.units;
+  }
+
   function refresh() {
+    syncModePanels();
     updateReadouts();
     drawCompass();
     drawView();
@@ -849,19 +1136,54 @@
     document.querySelectorAll("[data-frame]").forEach(function (button) {
       button.classList.toggle("on", button.getAttribute("data-frame") === state.frame);
     });
-
     document.querySelectorAll("[data-axis]").forEach(function (button) {
-      var axis = button.getAttribute("data-axis");
-      button.classList.toggle("on", axis === state.axisLock);
+      button.classList.toggle("on", button.getAttribute("data-axis") === state.axisLock);
+    });
+    document.querySelectorAll("[data-mode]").forEach(function (button) {
+      button.classList.toggle("on", button.getAttribute("data-mode") === state.mode);
     });
 
     document.getElementById("ortho").classList.toggle("on", state.ortho);
     document.getElementById("chain").classList.toggle("on", state.chain);
+    var af = document.getElementById("autofit");
+    af.classList.toggle("on", state.autoFit);
+    af.textContent = "Auto-elbows & fittings: " + (state.autoFit ? "ON" : "OFF");
+    document.getElementById("match-snap").classList.toggle("on", state.matchSnap);
   }
 
   function setAxisLock(axis) {
     state.axisLock = axis;
     if (axis === "none") { state.axisSign = 1; }
+    refresh();
+  }
+
+  function snapToSampleConnector(sc) {
+    state.anchor = vec(sc.pos.x, sc.pos.y, sc.pos.z);
+    state.snapSummary = sc.label;
+    state.chainHead = {
+      endDir: sc.outDir,
+      kind: sc.kind,
+      profile: sc.profile || "round",
+      diamMetres: (sc.diamMm || 0) / 1000,
+      widthMetres: (sc.widthMm || 0) / 1000,
+      heightMetres: (sc.heightMm || 0) / 1000
+    };
+
+    if (state.matchSnap) {
+      state.mode = sc.kind;
+      if (sc.kind === "pipe") {
+        document.getElementById("pipe-system").value = sc.system;
+        document.getElementById("pipe-type").value = sc.type;
+        document.getElementById("pipe-diam").value = formatNumber(sc.diamMm / 1000);
+      } else if (sc.kind === "duct") {
+        document.getElementById("duct-system").value = sc.system;
+        document.getElementById("duct-type").value = sc.type;
+        document.getElementById("duct-width").value = formatNumber(sc.widthMm / 1000);
+        document.getElementById("duct-height").value = formatNumber(sc.heightMm / 1000);
+      }
+    }
+
+    setStatus("Snapped to " + sc.label + ". Pick a direction and press Enter to route.", false);
     refresh();
   }
 
@@ -878,12 +1200,21 @@
     });
   });
 
+  document.querySelectorAll("[data-mode]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      state.mode = button.getAttribute("data-mode");
+      refresh();
+    });
+  });
+
   document.querySelectorAll("[data-quick]").forEach(function (button) {
     button.addEventListener("click", function () {
       document.getElementById("distance").value = button.getAttribute("data-quick");
       refresh();
     });
   });
+
+  document.getElementById("duct-type").addEventListener("change", function () { refresh(); });
 
   document.getElementById("ortho").addEventListener("click", function () {
     state.ortho = !state.ortho;
@@ -892,6 +1223,16 @@
 
   document.getElementById("chain").addEventListener("click", function () {
     state.chain = !state.chain;
+    refresh();
+  });
+
+  document.getElementById("autofit").addEventListener("click", function () {
+    state.autoFit = !state.autoFit;
+    refresh();
+  });
+
+  document.getElementById("match-snap").addEventListener("click", function () {
+    state.matchSnap = !state.matchSnap;
     refresh();
   });
 
@@ -957,23 +1298,60 @@
           document.getElementById("elevation").value = "";
           refresh();
           break;
-        case "undo":
-          if (!state.segments.length) { setStatus("Nothing to undo yet.", false); return; }
-          var removed = state.segments.pop();
-          state.total = Math.max(0, state.total - removed.length);
-          state.anchor = removed.a;
-          setStatus("Removed the last segment.", false);
+        case "swap-wh": {
+          var wBox = document.getElementById("duct-width");
+          var hBox = document.getElementById("duct-height");
+          var tmp = wBox.value;
+          wBox.value = hBox.value;
+          hBox.value = tmp;
+          setStatus("Swapped duct dimensions to " + wBox.value + " x " + hBox.value + " " + state.units + ".", false);
           refresh();
           break;
+        }
+        case "snap-pump":
+          snapToSampleConnector(SAMPLE_CONNECTORS[0]);
+          break;
+        case "snap-ahu":
+          snapToSampleConnector(SAMPLE_CONNECTORS[1]);
+          break;
+        case "reset-view":
+          state.yawDeg = 45;
+          state.pitchDeg = 35.264;
+          refresh();
+          break;
+        case "undo": {
+          if (!state.segments.length) { setStatus("Nothing to undo yet.", false); return; }
+          var removed = state.segments.pop();
+          if (removed.addedFitting && state.fittings.length) {
+            state.fittings.pop();
+          }
+          state.total = Math.max(0, state.total - removed.length);
+          state.anchor = removed.a;
+          if (state.segments.length > 0) {
+            var prev = state.segments[state.segments.length - 1];
+            state.chainHead = prev.headInfo;
+          } else {
+            state.chainHead = null;
+          }
+          state.snapSummary = "";
+          setStatus("Removed the last " + removed.kind + (removed.addedFitting ? " (and fitting)." : "."), false);
+          refresh();
+          break;
+        }
         case "clear":
           state.segments = [];
+          state.fittings = [];
           state.total = 0;
           state.anchor = vec(0, 0, 0);
+          state.chainHead = null;
+          state.snapSummary = "";
           setStatus("Cleared all segments.", false);
           refresh();
           break;
         case "reset-anchor":
           state.anchor = vec(0, 0, 0);
+          state.chainHead = null;
+          state.snapSummary = "";
           refresh();
           break;
       }
@@ -1006,17 +1384,87 @@
     var start = state.anchor;
     var end = add(start, mul(resolved.vector, distance));
 
-    state.segments.push({ a: start, b: end, length: distance });
+    var diamMetres = 0.05, widthMetres = 0.4, heightMetres = 0.25, profile = "round", specLabel = "Line";
+    if (state.mode === "pipe") {
+      diamMetres = parseDistance(document.getElementById("pipe-diam").value || "50") || 0.05;
+      specLabel = "Ø" + formatNumber(diamMetres);
+    } else if (state.mode === "duct") {
+      profile = getActiveDuctProfile();
+      if (profile === "round") {
+        diamMetres = parseDistance(document.getElementById("duct-diam").value || "250") || 0.25;
+        specLabel = "Duct Ø" + formatNumber(diamMetres);
+      } else {
+        widthMetres = parseDistance(document.getElementById("duct-width").value || "400") || 0.4;
+        heightMetres = parseDistance(document.getElementById("duct-height").value || "250") || 0.25;
+        specLabel = formatNumber(widthMetres) + "x" + formatNumber(heightMetres);
+      }
+    }
+
+    var fittingText = "";
+    var addedFitting = false;
+    if (state.autoFit && (state.mode === "pipe" || state.mode === "duct") && state.chainHead && state.chainHead.kind === state.mode) {
+      var prevDir = unit(state.chainHead.endDir);
+      var d = dot(prevDir, resolved.vector);
+      var fitSize = state.mode === "pipe" ? diamMetres : (profile === "round" ? diamMetres : Math.max(widthMetres, heightMetres));
+      if (d > -0.995 && d < 0.998) {
+        state.fittings.push({ pos: start, type: "elbow", sizeMetres: fitSize });
+        addedFitting = true;
+        fittingText = "elbow inserted";
+      } else if (d >= 0.998) {
+        var prevSize = state.mode === "pipe" ? state.chainHead.diamMetres : state.chainHead.widthMetres;
+        var currSize = state.mode === "pipe" ? diamMetres : widthMetres;
+        if (Math.abs(prevSize - currSize) > 1e-4) {
+          state.fittings.push({ pos: start, type: "transition", sizeMetres: Math.max(prevSize, currSize) });
+          addedFitting = true;
+          fittingText = "transition inserted";
+        }
+      }
+    }
+
+    var headInfo = {
+      endDir: resolved.vector,
+      kind: state.mode,
+      profile: profile,
+      diamMetres: diamMetres,
+      widthMetres: widthMetres,
+      heightMetres: heightMetres
+    };
+
+    state.segments.push({
+      a: start,
+      b: end,
+      length: distance,
+      kind: state.mode,
+      profile: profile,
+      diamMetres: diamMetres,
+      widthMetres: widthMetres,
+      heightMetres: heightMetres,
+      specLabel: specLabel,
+      addedFitting: addedFitting,
+      headInfo: headInfo
+    });
+
     state.total += distance;
-    state.anchor = state.chain ? end : start;
+    state.snapSummary = "";
+    if (state.chain) {
+      state.anchor = end;
+      state.chainHead = (state.mode === "pipe" || state.mode === "duct") ? headInfo : null;
+    } else {
+      state.chainHead = null;
+    }
+
+    var kindTitle = state.mode === "pipe" ? "Pipe" : (state.mode === "duct" ? "Duct" : "Model line");
+    var notes = [];
+    if (resolved.note) { notes.push(resolved.note); }
+    if (fittingText) { notes.push(fittingText); }
 
     setStatus(
-      "Segment drawn: " + formatPoint(start) + "  ->  " + formatPoint(end) +
+      "Segment drawn (" + kindTitle + " " + specLabel + "): " + formatPoint(start) + "  ->  " + formatPoint(end) +
       "   (" + formatLength(distance) + ", " + resolved.label +
-      ", bearing " + resolved.bearing.toFixed(1) + " deg, rise " + resolved.elevation.toFixed(1) + " deg)",
+      ", bearing " + resolved.bearing.toFixed(1) + " deg, rise " + resolved.elevation.toFixed(1) + " deg)" +
+      (notes.length ? "  [" + notes.join("; ") + "]" : ""),
       false);
 
-    if (resolved.note) { statusEl.textContent += "  [" + resolved.note + "]"; }
     refresh();
   }
 
@@ -1068,7 +1516,7 @@
   }
 
   refresh();
-  setStatus("Ready. Pick a direction, type a distance and press Enter.", false);
+  setStatus("Ready. Snap to a nozzle or pick a direction, type a distance and press Enter.", false);
 })();
 </script>
 </body>

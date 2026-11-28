@@ -10,7 +10,7 @@ namespace PlantDraw.Core
     /// </summary>
     public sealed class AppSettings
     {
-        public int SchemaVersion { get; set; } = 1;
+        public int SchemaVersion { get; set; } = 2;
 
         public LengthDisplay Units { get; set; } = LengthDisplay.Millimeters;
 
@@ -24,7 +24,7 @@ namespace PlantDraw.Core
 
         public bool Chain { get; set; } = true;
 
-        public SegmentKind Kind { get; set; } = SegmentKind.ModelLine;
+        public SegmentKind Kind { get; set; } = SegmentKind.Pipe;
 
         public PlaneMode Plane { get; set; } = PlaneMode.Auto;
 
@@ -35,6 +35,28 @@ namespace PlantDraw.Core
         public int AxisSign { get; set; } = 1;
 
         public string Distance { get; set; } = "1000";
+
+        /// <summary>Automatically insert elbows, transitions, unions, or tees/taps when chaining or snapping.</summary>
+        public bool AutoConnectFittings { get; set; } = true;
+
+        /// <summary>Adopt system, type, and size when snapping to an existing MEP connector/curve.</summary>
+        public bool MatchConnectorOnSnap { get; set; } = true;
+
+        public long PipeSystemTypeId { get; set; } = -1;
+
+        public long PipeTypeId { get; set; } = -1;
+
+        public string PipeDiameter { get; set; } = "50";
+
+        public long DuctSystemTypeId { get; set; } = -1;
+
+        public long DuctTypeId { get; set; } = -1;
+
+        public string DuctDiameter { get; set; } = "250";
+
+        public string DuctWidth { get; set; } = "400";
+
+        public string DuctHeight { get; set; } = "250";
 
         /// <summary>Survey bearing captured from the bearing box; takes precedence over the compass.</summary>
         public double? BearingOverride { get; set; }

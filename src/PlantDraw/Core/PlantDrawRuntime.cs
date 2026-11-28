@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 
@@ -9,7 +10,7 @@ namespace PlantDraw.Core
     public static class PlantDrawRuntime
     {
         private static readonly object Gate = new object();
-        private static readonly Dictionary<Document, DrawSession> Sessions = new Dictionary<Document, DrawSession>();
+        private static readonly Dictionary<int, DrawSession> Sessions = new Dictionary<int, DrawSession>();
 
         public static AppSettings Settings { get; private set; } = new AppSettings();
 
@@ -60,18 +61,25 @@ namespace PlantDraw.Core
 
         public static DrawSession GetSession(Document document)
         {
-            if (document == null)
+            if (document == null || !document.IsValidObject)
             {
                 return null;
             }
 
             lock (Gate)
             {
+                PurgeInvalidSessionsUnsafe();
+
+                int key = document.GetHashCode();
                 DrawSession session;
-                if (!Sessions.TryGetValue(document, out session) || session == null)
+                if (!Sessions.TryGetValue(key, out session) ||
+                    session == null ||
+                    session.Document == null ||
+                    !session.Document.IsValidObject ||
+                    !ReferenceEquals(session.Document, document))
                 {
                     session = new DrawSession(document);
-                    Sessions[document] = session;
+                    Sessions[key] = session;
                 }
 
                 session.FlipTrueNorth = Settings.FlipTrueNorth;
@@ -81,14 +89,34 @@ namespace PlantDraw.Core
 
         public static void ForgetDocument(Document document)
         {
-            if (document == null)
-            {
-                return;
-            }
-
             lock (Gate)
             {
-                Sessions.Remove(document);
+                if (document != null)
+                {
+                    try
+                    {
+                        Sessions.Remove(document.GetHashCode());
+                    }
+                    catch
+                    {
+                        // Ignore hash failures on already-disposed documents.
+                    }
+                }
+
+                PurgeInvalidSessionsUnsafe();
+            }
+        }
+
+        private static void PurgeInvalidSessionsUnsafe()
+        {
+            List<int> staleKeys = Sessions
+                .Where(pair => pair.Value == null || pair.Value.Document == null || !pair.Value.Document.IsValidObject)
+                .Select(pair => pair.Key)
+                .ToList();
+
+            foreach (int key in staleKeys)
+            {
+                Sessions.Remove(key);
             }
         }
 

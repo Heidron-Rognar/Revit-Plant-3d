@@ -54,7 +54,8 @@ namespace PlantDraw
                 return;
             }
 
-            application.ControlledApplication.DocumentClosed += OnDocumentClosed;
+            application.ControlledApplication.DocumentClosing += OnDocumentClosing;
+            application.ViewActivated += OnViewActivated;
             application.Idling += OnIdling;
             _eventsAttached = true;
         }
@@ -66,12 +67,13 @@ namespace PlantDraw
                 return;
             }
 
-            application.ControlledApplication.DocumentClosed -= OnDocumentClosed;
+            application.ControlledApplication.DocumentClosing -= OnDocumentClosing;
+            application.ViewActivated -= OnViewActivated;
             application.Idling -= OnIdling;
             _eventsAttached = false;
         }
 
-        private void OnDocumentClosed(object sender, DocumentClosedEventArgs e)
+        private void OnDocumentClosing(object sender, DocumentClosingEventArgs e)
         {
             if (e == null)
             {
@@ -79,6 +81,14 @@ namespace PlantDraw
             }
 
             PlantDrawRuntime.ForgetDocument(e.Document);
+        }
+
+        private void OnViewActivated(object sender, ViewActivatedEventArgs e)
+        {
+            if (DirectionPadHost.IsOpen)
+            {
+                DirectionPadHost.Refresh();
+            }
         }
 
         /// <summary>
